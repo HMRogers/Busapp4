@@ -44,28 +44,30 @@ Only two files need routine maintenance: `page.jsx` (timetables and UI) and `rou
 
 ## Timetable data
 
-All 136 departures and every stop-to-stop journey time were transcribed from the official ZVV
-stop timetables (2026 annual timetable, valid 14.12.2025 – 12.12.2026) and cross-checked
-stop by stop.
+Current data: **ZVV Fahrplan 2027** (valid 13.12.2026 – 11.12.2027).
 
-To change departure times, edit the arrays near the top of `page.jsx`:
+Every route is anchored on **Zürich, Wollishoferplatz**: the arrays in `page.jsx`
+hold Mon–Fri departure times *at Wollishoferplatz*, and each journey template
+(`TPL_*`) holds per-stop offsets in minutes relative to it (negative = earlier stop).
 
-- `ALL_184_SOUTH` — Wollishofen → Adliswil
-- `ALL_184_NORTH` — Adliswil → Wollishofen
-- `ALL_185_SOUTH` — Wollishofen → Adliswil (via Asp)
-- `ALL_185_NORTH` — Adliswil → Wollishofen (via Asp)
-- `WED_EXTRA_185` — Wednesday-only 09:03 non-stop to Dietlimoos
+- Stops from Wollishoferplatz onwards: verified from zvv.ch 2027.
+- Stops before Wollishoferplatz (Wollishofen→Butzenstrasse southbound;
+  Adliswil→Dangelstrasse northbound, incl. northbound campus times): carried over
+  from 2026, ±1 min. Live data still matches (±2 min tolerance).
 
-Each entry is `[hour, minute]` of departure from that route's first stop. Journey templates
-(`TPL_*`) hold the per-stop offsets in minutes.
+Arrays: `ALL_184_SOUTH`, `ALL_184_NORTH`, `ALL_185_SOUTH`, `ALL_185_NORTH`,
+`WED_EXTRA_185`. Route variants: `TPL_*_STAUB` (short runs ending at Staubstrasse),
+`days` (e.g. Wednesday-only), `notOn` (school-holiday date ranges, `SCHOOL_HOLIDAYS_2027`).
 
-ZVV publishes a new timetable each December; update these arrays when it changes.
+**Each December (Fahrplanwechsel):** on zvv.ch open lines 184 and 185 at
+Wollishoferplatz in both directions, copy the Mon–Fri times and the route-diagram
+offsets into the arrays and templates, and update the holiday ranges from the footnotes.
 
 ### Directional quirks
 
 - **Grundstrasse** is served by line 185 southbound only
 - **Moos** is served by line 185 northbound only
-- **Wollishofen/Staubstrasse** is served by 184 both ways, but 185 southbound only
+- **Wollishofen/Staubstrasse** northbound is served only by 184 "route 2" trips and 185 short runs
 
 ## Live data
 

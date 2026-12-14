@@ -4,15 +4,16 @@ import { useState, useEffect, useMemo } from "react";
 
 /*
  * ============================================================
- *  ZIS BUS TRACKER — Full Day Schedule with Adliswil, Moos
- *  Public ZVV Lines 184 & 185 | Wollishofen ↔ Adliswil
+ *  ZIS BUS TRACKER — Public ZVV Lines 184 & 185
+ *  Wollishofen ↔ Adliswil | Service window Mon–Fri 07:00–19:00
  * ============================================================
- *  Service window: Mon–Fri 07:00–19:00
- *  All stops verified from official ZVV 2026 annual timetable
+ *  Timetable: ZVV Fahrplan 2027 (13.12.2026 – 11.12.2027).
+ *  See the 2027 TIMETABLE block below for what is verified.
  *
- *  Adliswil, Moos: Bus 185 NORTHBOUND ONLY
- *  (between Dietlimoos and Sunnau, +1 min after Dietlimoos)
- *  Grundstrasse: Bus 185 SOUTHBOUND ONLY
+ *  Directional quirks (2027):
+ *   - Moos: 185 northbound only
+ *   - Grundstrasse: 185 southbound only
+ *   - Staubstrasse northbound: only on 184 "route 2" and 185 short runs
  *
  *  Special: Wed 09:03 EXTRA NON-STOP Bus 185 → Dietlimoos
  * ============================================================
@@ -43,162 +44,191 @@ const ALL_STOPS = [
 ];
 
 // ─────────────────────────────────────────────────────────────
-//  Journey templates — offsets in minutes from first stop
-//  Verified against ZVV journey planner May 2026
+//  2027 TIMETABLE (Fahrplan 2027, valid 13.12.2026 – 11.12.2027)
+//
+//  Every route is ANCHORED on Zürich, Wollishoferplatz — the stop
+//  whose 2027 Mon–Fri timetable was taken from zvv.ch in both
+//  directions for both lines. Template offsets are minutes
+//  relative to Wollishoferplatz (negative = earlier stop).
+//
+//  VERIFIED from zvv.ch 2027 (Wollishoferplatz route diagrams):
+//    every stop from Wollishoferplatz onwards, in all 4 directions,
+//    including both campus stops on the southbound runs.
+//  CARRIED OVER from 2026 (verify against terminal timetables):
+//    stops BEFORE Wollishoferplatz — i.e. Wollishofen→Butzenstrasse
+//    southbound, and Adliswil→Dangelstrasse northbound (this
+//    includes the northbound campus times at Grüt / Dietlimoos).
+//    Expected accuracy ±1 min; live data matches within ±2 min.
 // ─────────────────────────────────────────────────────────────
 
-// VERIFIED: cross-checked against every stop's ZVV PDF timetable
-// (07:04 departure traced through all 12 stops)
+// Bus 184 → Adliswil
 const TPL_184_SOUTH = [
-  { stopKey: "WOLLISHOFEN_BHF",      offset: 0 },
-  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: 1 },
-  { stopKey: "RENGGERSTRASSE",       offset: 2 },
-  { stopKey: "MORGENTAL",            offset: 4 },
-  { stopKey: "BUTZENSTRASSE",        offset: 5 },
-  { stopKey: "WOLLISHOFERPLATZ",     offset: 6 },
-  { stopKey: "DANGELSTRASSE",        offset: 7 },
-  { stopKey: "SUNNAU",               offset: 9 },
-  { stopKey: "GRUT",                 offset: 10, isCampus: true },
-  { stopKey: "TIEFACKER",            offset: 11 },
-  { stopKey: "KRONE",                offset: 12 },
-  { stopKey: "ADLISWIL_BHF",         offset: 14 },
+  { stopKey: "WOLLISHOFEN_BHF",      offset: -6 },  // 2026
+  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: -5 },  // 2026
+  { stopKey: "RENGGERSTRASSE",       offset: -4 },  // 2026
+  { stopKey: "MORGENTAL",            offset: -2 },  // 2026
+  { stopKey: "BUTZENSTRASSE",        offset: -1 },  // 2026
+  { stopKey: "WOLLISHOFERPLATZ",     offset: 0 },
+  { stopKey: "DANGELSTRASSE",        offset: 1 },
+  { stopKey: "SUNNAU",               offset: 3 },
+  { stopKey: "GRUT",                 offset: 4, isCampus: true },
+  { stopKey: "TIEFACKER",            offset: 5 },
+  { stopKey: "KRONE",                offset: 6 },
+  { stopKey: "ADLISWIL_BHF",         offset: 8 },
 ];
 
-// Verified from ZVV PDF (Grüt, Richtung Zürich Bahnhof Wollishofen)
-// Diagram: Grüt(0) Sunnau(2) Dangelstr(4) Wollishoferplatz(4)
-//          Butzenstr(5) Morgental(6) Renggerstr(7) Staubstr(8) Wollishofen(9)
-// Grüt is +3 from Adliswil Bhf (07:10 dep -> 07:13 Grüt)
+// Bus 184 → Wollishofen. Route 1 ends at Bahnhof Wollishofen and
+// does NOT serve Staubstrasse in 2027.
 const TPL_184_NORTH = [
-  { stopKey: "ADLISWIL_BHF",         offset: 0 },
-  { stopKey: "KRONE",                offset: 1 },
-  { stopKey: "TIEFACKER",            offset: 2 },
-  { stopKey: "GRUT",                 offset: 3, isCampus: true },
-  { stopKey: "SUNNAU",               offset: 5 },
-  { stopKey: "DANGELSTRASSE",        offset: 7 },
-  { stopKey: "WOLLISHOFERPLATZ",     offset: 7 },
-  { stopKey: "BUTZENSTRASSE",        offset: 8 },
-  { stopKey: "MORGENTAL",            offset: 9 },
-  { stopKey: "RENGGERSTRASSE",       offset: 10 },
-  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: 11 },
-  { stopKey: "WOLLISHOFEN_BHF",      offset: 12 },
-];
-
-// 185 Southbound — Grundstrasse served, Moos NOT served
-// VERIFIED: ZVV PDF journey diagram + every stop's printed timetable
-const TPL_185_SOUTH = [
-  { stopKey: "WOLLISHOFEN_BHF",      offset: 0 },
-  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: 2 },
+  { stopKey: "ADLISWIL_BHF",         offset: -7 },  // 2026
+  { stopKey: "KRONE",                offset: -6 },  // 2026
+  { stopKey: "TIEFACKER",            offset: -5 },  // 2026
+  { stopKey: "GRUT",                 offset: -4, isCampus: true },  // 2026
+  { stopKey: "SUNNAU",               offset: -2 },  // 2026
+  { stopKey: "DANGELSTRASSE",        offset: -1 },  // 2026
+  { stopKey: "WOLLISHOFERPLATZ",     offset: 0 },
+  { stopKey: "BUTZENSTRASSE",        offset: 1 },
+  { stopKey: "MORGENTAL",            offset: 2 },
   { stopKey: "RENGGERSTRASSE",       offset: 3 },
-  { stopKey: "MORGENTAL",            offset: 4 },
-  { stopKey: "BUTZENSTRASSE",        offset: 5 },
-  { stopKey: "WOLLISHOFERPLATZ",     offset: 6 },
-  { stopKey: "DANGELSTRASSE",        offset: 7 },
-  { stopKey: "SUNNAU",               offset: 9 },
-  { stopKey: "DIETLIMOOS",           offset: 11, isCampus: true },
-  { stopKey: "KILCHBERG_ASP",        offset: 13 },
-  { stopKey: "AHORNWEG",             offset: 14 },
-  { stopKey: "HOFACKERSTRASSE",      offset: 16 },
-  { stopKey: "BADSTRASSE",           offset: 17 },
-  { stopKey: "GRUNDSTRASSE",         offset: 18 },
-  { stopKey: "ADLISWIL_BHF",         offset: 20 },
+  { stopKey: "WOLLISHOFEN_BHF",      offset: 4 },
+];
+// Route 2: from Renggerstrasse to Staubstrasse instead of the Bahnhof
+const TPL_184_NORTH_STAUB = [
+  ...TPL_184_NORTH.filter(s => s.stopKey !== "WOLLISHOFEN_BHF"),
+  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: 3 },
 ];
 
-// 185 Northbound — verified from ZVV PDF (Dietlimoos, Richtung Wollishofen)
-// Diagram: Dietlimoos(0) Moos(1) Sunnau(2) Dangelstr(4) Wollishoferplatz(5)
-//          Butzenstr(6) Morgental(7) Renggerstr(8) Wollishofen(9)
-// Dietlimoos is +8 from Adliswil Bhf (07:04 dep -> 07:12 Dietlimoos)
-// NOT served northbound: Grundstrasse, Wollishofen/Staubstrasse
-const TPL_185_NORTH = [
-  { stopKey: "ADLISWIL_BHF",         offset: 0 },
-  { stopKey: "BADSTRASSE",           offset: 3 },
-  { stopKey: "HOFACKERSTRASSE",      offset: 4 },
-  { stopKey: "AHORNWEG",             offset: 5 },
+// Bus 185 → Adliswil via Asp
+const TPL_185_SOUTH = [
+  { stopKey: "WOLLISHOFEN_BHF",      offset: -6 },  // 2026
+  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: -4 },  // 2026
+  { stopKey: "RENGGERSTRASSE",       offset: -3 },  // 2026
+  { stopKey: "MORGENTAL",            offset: -2 },  // 2026
+  { stopKey: "BUTZENSTRASSE",        offset: -1 },  // 2026
+  { stopKey: "WOLLISHOFERPLATZ",     offset: 0 },
+  { stopKey: "DANGELSTRASSE",        offset: 1 },
+  { stopKey: "SUNNAU",               offset: 3 },
+  { stopKey: "DIETLIMOOS",           offset: 4, isCampus: true },
   { stopKey: "KILCHBERG_ASP",        offset: 6 },
-  { stopKey: "DIETLIMOOS",           offset: 8, isCampus: true },
-  { stopKey: "MOOS",                 offset: 9 },
-  { stopKey: "SUNNAU",               offset: 10 },
-  { stopKey: "DANGELSTRASSE",        offset: 12 },
-  { stopKey: "WOLLISHOFERPLATZ",     offset: 13 },
-  { stopKey: "BUTZENSTRASSE",        offset: 14 },
-  { stopKey: "MORGENTAL",            offset: 15 },
-  { stopKey: "RENGGERSTRASSE",       offset: 16 },
-  { stopKey: "WOLLISHOFEN_BHF",      offset: 17 },
+  { stopKey: "AHORNWEG",             offset: 7 },
+  { stopKey: "HOFACKERSTRASSE",      offset: 8 },
+  { stopKey: "BADSTRASSE",           offset: 10 },
+  { stopKey: "GRUNDSTRASSE",         offset: 11 },
+  { stopKey: "ADLISWIL_BHF",         offset: 13 },
 ];
 
-function buildRoute(id, line, direction, depHour, depMin, template, opts = {}) {
-  const dep = depHour * 60 + depMin;
+// Bus 185 → Wollishofen via Asp. Serves Moos; NOT Grundstrasse,
+// NOT Staubstrasse (except the short runs below).
+const TPL_185_NORTH = [
+  { stopKey: "ADLISWIL_BHF",         offset: -13 }, // 2026
+  { stopKey: "BADSTRASSE",           offset: -10 }, // 2026
+  { stopKey: "HOFACKERSTRASSE",      offset: -9 },  // 2026
+  { stopKey: "AHORNWEG",             offset: -8 },  // 2026
+  { stopKey: "KILCHBERG_ASP",        offset: -7 },  // 2026
+  { stopKey: "DIETLIMOOS",           offset: -5, isCampus: true },  // 2026
+  { stopKey: "MOOS",                 offset: -4 },  // 2026
+  { stopKey: "SUNNAU",               offset: -3 },  // 2026
+  { stopKey: "DANGELSTRASSE",        offset: -1 },  // 2026
+  { stopKey: "WOLLISHOFERPLATZ",     offset: 0 },
+  { stopKey: "BUTZENSTRASSE",        offset: 0 },
+  { stopKey: "MORGENTAL",            offset: 1 },
+  { stopKey: "RENGGERSTRASSE",       offset: 3 },
+  { stopKey: "WOLLISHOFEN_BHF",      offset: 4 },
+];
+// Footnote a: "runs from Renggerstrasse onwards to Wollishofen, Bhf/Staubst"
+const TPL_185_NORTH_STAUB = [
+  ...TPL_185_NORTH.filter(s => s.stopKey !== "WOLLISHOFEN_BHF"),
+  { stopKey: "WOLLISHOFEN_STAUBSTR", offset: 4 },
+];
+// The school-day 16:02 trip (formerly the 15:57 extra from Dietlimoos)
+// is treated as starting at Dietlimoos until its origin is confirmed.
+const TPL_185_NORTH_FROM_CAMPUS = TPL_185_NORTH.filter(
+  s => TPL_185_NORTH.findIndex(x => x.isCampus) <= TPL_185_NORTH.indexOf(s)
+);
+
+// School holidays on which footnote-b trips don't run (185 northbound 16:02)
+const SCHOOL_HOLIDAYS_2027 = [
+  ["2026-12-21", "2027-01-08"], ["2027-02-15", "2027-02-22"],
+  ["2027-03-04", "2027-03-05"], ["2027-03-12", "2027-03-12"],
+  ["2027-03-30", "2027-04-09"], ["2027-05-07", "2027-05-07"],
+  ["2027-06-18", "2027-07-30"],
+];
+
+function buildRoute(id, line, direction, anchorHour, anchorMin, template, opts = {}) {
+  const anchor = anchorHour * 60 + anchorMin;
   const t = (off) => {
-    const total = dep + off;
+    const total = anchor + off;
     return `${String(Math.floor(total / 60)).padStart(2,"0")}:${String(total % 60).padStart(2,"0")}`;
   };
   return {
     id, line, direction,
     days: opts.days || [1,2,3,4,5],
+    notOn: opts.notOn || null,
     isExtra: opts.isExtra || false,
     isDirect: opts.isDirect || false,
-    originTerminal: direction === "to-adliswil"
-      ? "Zürich, Bahnhof Wollishofen"
-      : "Adliswil, Bahnhof",
+    originTerminal: opts.originTerminal !== undefined
+      ? opts.originTerminal
+      : direction === "to-adliswil" ? "Zürich, Bahnhof Wollishofen" : "Adliswil, Bahnhof",
     stops: template.map(s => ({ stopKey: s.stopKey, time: t(s.offset), isCampus: s.isCampus })),
   };
 }
 
-// ─────────────────────────────────────────────────────────────
-//  FULL DAY SCHEDULE — Mon–Fri 07:00–19:00
-//  All terminal departure times from ZVV annual timetable
-// ─────────────────────────────────────────────────────────────
+// Times are Mon–Fri departures at Zürich, Wollishoferplatz (zvv.ch, Fahrplan 2027).
+const hm = (h, mins) => mins.map(m => [h, m]);
 
-// VERIFIED from ZVV PDF: Bahnhof Wollishofen, Richtung Adliswil Bahnhof
 const ALL_184_SOUTH = [
-  [7,4],[7,18],[7,34],[7,48],
-  [8,4],[8,18],[8,34],
-  [9,4],[9,34],[10,4],[10,34],[11,4],[11,34],
-  [12,4],[12,34],[13,4],[13,34],[14,4],[14,34],[15,4],[15,34],
-  [16,4],[16,18],[16,34],[16,48],
-  [17,4],[17,18],[17,34],[17,48],
-  [18,4],[18,18],[18,34],
-  [19,4],[19,34],
+  ...hm(6,[39,54]),
+  ...hm(7,[9,24,39,54]), ...hm(8,[9,24,40]),
+  ...hm(9,[9,39]), ...hm(10,[9,39]), ...hm(11,[9,39]), ...hm(12,[9,39]),
+  ...hm(13,[9,39]), ...hm(14,[9,39]), ...hm(15,[9,39,53]),
+  ...hm(16,[9,24,39,54]), ...hm(17,[9,24,39,54]),
+  ...hm(18,[9,24,39,53]), ...hm(19,[9,23]),
 ].map(([h,m],i) => buildRoute(`184-s-${i}`,"184","to-adliswil",h,m,TPL_184_SOUTH));
 
-// VERIFIED from ZVV PDF: Adliswil Bahnhof, Richtung Zürich Bahnhof Wollishofen
+// a = route 2 (to Staubstrasse); b = route 2 except Wednesdays (route 1 on Wed)
 const ALL_184_NORTH = [
-  [7,10],[7,24],[7,40],[7,54],
-  [8,10],[8,24],[8,41],
-  [9,11],[9,41],[10,11],[10,41],[11,11],[11,41],
-  [12,11],[12,41],[13,11],[13,41],[14,11],[14,41],[15,11],[15,41],
-  [16,11],[16,25],[16,41],[16,55],
-  [17,11],[17,25],[17,41],[17,55],
-  [18,11],[18,25],[18,41],
-  [19,11],[19,41],
-].map(([h,m],i) => buildRoute(`184-n-${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH));
+  ...[
+    ...hm(6,[49]),
+    ...hm(7,[3,19,33,49]), ...hm(8,[3,19]),
+    ...hm(9,[19,49]), ...hm(10,[19,49]), ...hm(11,[19,49]), ...hm(12,[19,49]),
+    ...hm(13,[49]), ...hm(14,[19,49]), ...hm(15,[19,49]),
+    ...hm(16,[19,33,49]), ...hm(17,[3,19,33,49]),
+    ...hm(18,[3,19,33,49]), ...hm(19,[3,19,33]),
+  ].map(([h,m],i) => buildRoute(`184-n-${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH)),
+  ...[[8,33],[9,3],[13,19]].map(([h,m],i) =>
+    buildRoute(`184-n-a${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH_STAUB)),
+  buildRoute("184-n-0849-b","184","to-wollishofen",8,49,TPL_184_NORTH_STAUB,{ days:[1,2,4,5] }),
+  buildRoute("184-n-0849-wed","184","to-wollishofen",8,49,TPL_184_NORTH,{ days:[3] }),
+];
 
-// VERIFIED from ZVV PDF: Bahnhof Wollishofen, Richtung Adliswil Bahnhof
 const ALL_185_SOUTH = [
-  [7,3],[7,19],[7,33],[7,49],
-  [8,3],[8,19],[8,49],
-  [9,19],[9,49],[10,19],[10,49],[11,19],[11,49],
-  [12,19],[12,49],[13,19],[13,49],[14,19],[14,49],[15,19],[15,49],
-  [16,3],[16,19],[16,33],[16,49],
-  [17,3],[17,19],[17,33],[17,49],
-  [18,3],[18,19],[18,33],[18,49],
-  [19,19],[19,48],
+  ...hm(6,[39,54]),
+  ...hm(7,[9,24,39,54]), ...hm(8,[9,24,39,54]),
+  ...hm(9,[24,54]), ...hm(10,[24,54]), ...hm(11,[24,54]), ...hm(12,[24,54]),
+  ...hm(13,[24,54]), ...hm(14,[24,54]), ...hm(15,[24,54]),
+  ...hm(16,[9,24,39,54]), ...hm(17,[9,24,39,54]),
+  ...hm(18,[9,24,38,54]), ...hm(19,[8,24]),
 ].map(([h,m],i) => buildRoute(`185-s-${i}`,"185","to-adliswil",h,m,TPL_185_SOUTH));
 
-// VERIFIED from ZVV PDF: Adliswil Bahnhof, Richtung Zürich Bahnhof Wollishofen
+// a = Renggerstrasse → Staubstrasse; b = school days only, from Dietlimoos
 const ALL_185_NORTH = [
-  [7,4],[7,20],[7,34],[7,50],
-  [8,4],[8,20],[8,51],
-  [9,21],[9,51],[10,21],[10,51],[11,21],[11,51],
-  [12,21],[12,51],[13,21],[13,51],[14,21],[14,51],[15,21],[15,51],
-  [16,21],[16,35],[16,51],
-  [17,5],[17,21],[17,35],[17,51],
-  [18,5],[18,21],[18,51],
-  [19,21],[19,51],
-].map(([h,m],i) => buildRoute(`185-n-${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH));
+  ...[
+    ...hm(7,[4,18,34,48]), ...hm(8,[4,18,34,50]),
+    ...hm(9,[4,34]), ...hm(10,[4]), ...hm(11,[4]), ...hm(12,[4,34]),
+    ...hm(13,[4,34]), ...hm(14,[4,34]), ...hm(15,[4,34]),
+    ...hm(16,[4,18,34,48]), ...hm(17,[4,18,34,48]),
+    ...hm(18,[4,18,34,48]), ...hm(19,[4,18,34]),
+  ].map(([h,m],i) => buildRoute(`185-n-${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH)),
+  ...[[10,34],[11,34]].map(([h,m],i) =>
+    buildRoute(`185-n-a${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH_STAUB)),
+  buildRoute("185-n-1602-b","185","to-wollishofen",16,2,TPL_185_NORTH_FROM_CAMPUS,
+    { notOn: SCHOOL_HOLIDAYS_2027, originTerminal: null }),
+];
 
+// Wednesday EXTRA NON-STOP 185 — carried over; confirm it still runs in 2027
 const WED_EXTRA_185 = {
   id: "185-s-wed-0903-direct", line: "185", direction: "to-adliswil",
-  days: [3], isExtra: true, isDirect: true,
+  days: [3], notOn: SCHOOL_HOLIDAYS_2027, isExtra: true, isDirect: true,
   originTerminal: "Zürich, Bahnhof Wollishofen",
   stops: [
     { stopKey: "WOLLISHOFEN_BHF", time: "09:03" },
@@ -211,6 +241,13 @@ const SCHEDULE = [
   ...ALL_185_SOUTH, ...ALL_185_NORTH,
   WED_EXTRA_185,
 ];
+
+function runsToday(route, date) {
+  if (!route.days.includes(date.getDay())) return false;
+  if (!route.notOn) return true;
+  const iso = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+  return !route.notOn.some(([from, to]) => iso >= from && iso <= to);
+}
 
 const SERVICE_START = 7 * 60;
 const SERVICE_END   = 19 * 60;
@@ -231,19 +268,23 @@ function timeAtStop(route, stopKey) {
 function getCampusStop(route) { return route.stops.find(s => s.isCampus); }
 function routePassesThrough(route, stopKey) { return route.stops.some(s => s.stopKey === stopKey); }
 
+// Match a scheduled route to a live ZVV departure from its origin terminal.
+// Tolerates ±2 min so a 1-minute difference in our stored terminal time
+// doesn't silently drop live data; picks the closest candidate.
 function getLiveForRoute(route, liveDepartures) {
   if (!liveDepartures || liveDepartures.length === 0) return null;
-  const first = route.stops[0];
-  const [h,m] = first.time.split(":").map(Number);
-  const match = liveDepartures.find(d => {
-    if (d.line !== route.line) return false;
-    if (!d.scheduledTime) return false;
-    if (d.originStop && route.originTerminal && d.originStop !== route.originTerminal) return false;
+  if (!route.originTerminal) return null;   // trip doesn't start at a polled terminal
+  const target = toMin(route.stops[0].time);
+  let best = null, bestDiff = Infinity;
+  for (const d of liveDepartures) {
+    if (d.line !== route.line || !d.scheduledTime) continue;
+    if (d.originStop && d.originStop !== route.originTerminal) continue;
     const dt = new Date(d.scheduledTime);
-    return dt.getHours() === h && dt.getMinutes() === m;
-  });
-  if (!match) return null;
-  return { delayMinutes: match.delayMinutes ?? 0, hasLiveData: match.hasLiveData, cancelled: match.cancelled };
+    const diff = Math.abs(dt.getHours()*60 + dt.getMinutes() - target);
+    if (diff <= 2 && diff < bestDiff) { best = d; bestDiff = diff; }
+  }
+  if (!best) return null;
+  return { delayMinutes: best.delayMinutes ?? 0, hasLiveData: best.hasLiveData, cancelled: best.cancelled };
 }
 
 function effectiveTime(scheduledMin, live) {
@@ -504,7 +545,7 @@ export default function ZISBusTracker() {
   const personalRoutes = useMemo(() => {
     if (!userStop || !inService) return [];
     return SCHEDULE
-      .filter(r => r.days.includes(today))
+      .filter(r => runsToday(r, new Date()))
       .filter(r => routePassesThrough(r, userStop))
       .map(r => ({ route: r, live: getLiveForRoute(r, liveDepartures) }))
       .filter(({ route, live }) => {

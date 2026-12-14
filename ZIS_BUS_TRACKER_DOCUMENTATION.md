@@ -295,7 +295,11 @@ Adliswil Bhf(0) → Badstrasse(3) → Hofackerstr(4) → Ahornweg(5) → Asp(7) 
 - This is an additional ZVV-arranged service, not in the standard timetable
 - Runs alongside the regular 09:04 Bus 184
 
-### Confirmed timetable (Mon-Fri, valid Dec 2025 – Dec 2026)
+### Timetable (superseded)
+
+> **The tables below are the 2026 timetable and no longer apply.** Since 14.12.2026 the app uses ZVV Fahrplan 2027; `app/page.jsx` is the source of truth — see the README section *Timetable data*.
+
+### 2026 timetable (historical, Mon-Fri, valid Dec 2025 – Dec 2026)
 
 **Morning departures from Wollishofen Bahnhof:**
 
