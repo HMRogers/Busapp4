@@ -60,8 +60,9 @@ const ALL_STOPS = [
 //    southbound, and Adliswil→Dangelstrasse northbound (this
 //    includes the northbound campus times at Grüt / Dietlimoos).
 //    Expected accuracy ±1 min; live data matches within ±2 min.
-//  TERMINAL departures cross-checked against the live ZVV feed on
-//  14.12.2026 (11:00–12:30): all four routes match.
+//  TERMINAL departures cross-checked against the ZVV stationboards
+//  for Tue 15.12.2026 (06:45–19:30): all four routes match, using the
+//  per-trip peak-hour corrections in ORIGIN_* below.
 // ─────────────────────────────────────────────────────────────
 
 // Bus 184 → Adliswil
@@ -159,8 +160,14 @@ const SCHOOL_HOLIDAYS_2027 = [
   ["2027-06-18", "2027-07-30"],
 ];
 
+// opts.originOffset: the trip's actual terminal departure relative to
+// Wollishoferplatz (from ZVV). Upstream stops are spread proportionally
+// between the terminal and Wollishoferplatz; downstream stops are unchanged.
 function buildRoute(id, line, direction, anchorHour, anchorMin, template, opts = {}) {
   const anchor = anchorHour * 60 + anchorMin;
+  const o0 = template[0].offset;
+  const scale = opts.originOffset != null && o0 < 0 ? opts.originOffset / o0 : 1;
+  const adj = (off) => (off < 0 ? Math.round(off * scale) : off);
   const t = (off) => {
     const total = anchor + off;
     return `${String(Math.floor(total / 60)).padStart(2,"0")}:${String(total % 60).padStart(2,"0")}`;
@@ -174,12 +181,33 @@ function buildRoute(id, line, direction, anchorHour, anchorMin, template, opts =
     originTerminal: opts.originTerminal !== undefined
       ? opts.originTerminal
       : direction === "to-adliswil" ? "Zürich, Bahnhof Wollishofen" : "Adliswil, Bahnhof",
-    stops: template.map(s => ({ stopKey: s.stopKey, time: t(s.offset), isCampus: s.isCampus })),
+    stops: template.map(s => ({ stopKey: s.stopKey, time: t(adj(s.offset)), isCampus: s.isCampus })),
   };
 }
 
 // Times are Mon–Fri departures at Zürich, Wollishoferplatz (zvv.ch, Fahrplan 2027).
 const hm = (h, mins) => mins.map(m => [h, m]);
+const key = (h, m) => `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+
+// Peak-hour trips whose terminal departure differs from the template.
+// Keyed by Wollishoferplatz time → terminal offset (minutes). Taken from
+// the ZVV stationboards at Bahnhof Wollishofen / Adliswil Bahnhof for
+// Tue 15.12.2026; every terminal time 06:45–19:30 now matches ZVV.
+const ORIGIN_184_SOUTH = { // template −6
+  "07:09": -5, "07:39": -5, "08:09": -5,
+  "16:24": -7, "16:54": -7, "17:24": -7, "17:54": -7, "18:24": -7,
+};
+const ORIGIN_185_SOUTH = { // template −6
+  "06:54": -5, "07:24": -5, "07:54": -5, "08:24": -5,
+  "16:09": -7, "16:39": -7, "17:09": -7, "17:39": -7, "18:09": -7,
+};
+const ORIGIN_184_NORTH = { // template −8
+  "07:03": -9, "07:19": -9, "07:33": -9, "07:49": -9, "08:03": -9, "08:19": -9, "08:33": -9,
+};
+const ORIGIN_185_NORTH = { // template −13
+  "07:04": -14, "07:18": -14, "07:34": -14, "07:48": -14, "08:04": -14, "08:18": -14, "08:34": -14,
+};
+const oo = (table, h, m, extra = {}) => ({ originOffset: table[key(h, m)], ...extra });
 
 const ALL_184_SOUTH = [
   ...hm(6,[39,54]),
@@ -188,7 +216,7 @@ const ALL_184_SOUTH = [
   ...hm(13,[9,39]), ...hm(14,[9,39]), ...hm(15,[9,39,53]),
   ...hm(16,[9,24,39,54]), ...hm(17,[9,24,39,54]),
   ...hm(18,[9,24,39,53]), ...hm(19,[9,23]),
-].map(([h,m],i) => buildRoute(`184-s-${i}`,"184","to-adliswil",h,m,TPL_184_SOUTH));
+].map(([h,m],i) => buildRoute(`184-s-${i}`,"184","to-adliswil",h,m,TPL_184_SOUTH,oo(ORIGIN_184_SOUTH,h,m)));
 
 // a = route 2 (to Staubstrasse); b = route 2 except Wednesdays (route 1 on Wed)
 const ALL_184_NORTH = [
@@ -199,9 +227,9 @@ const ALL_184_NORTH = [
     ...hm(13,[49]), ...hm(14,[19,49]), ...hm(15,[19,49]),
     ...hm(16,[19,33,49]), ...hm(17,[3,19,33,49]),
     ...hm(18,[3,19,33,49]), ...hm(19,[3,19,33]),
-  ].map(([h,m],i) => buildRoute(`184-n-${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH)),
+  ].map(([h,m],i) => buildRoute(`184-n-${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH,oo(ORIGIN_184_NORTH,h,m))),
   ...[[8,33],[9,3],[13,19]].map(([h,m],i) =>
-    buildRoute(`184-n-a${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH_STAUB)),
+    buildRoute(`184-n-a${i}`,"184","to-wollishofen",h,m,TPL_184_NORTH_STAUB,oo(ORIGIN_184_NORTH,h,m))),
   buildRoute("184-n-0849-b","184","to-wollishofen",8,49,TPL_184_NORTH_STAUB,{ days:[1,2,4,5] }),
   buildRoute("184-n-0849-wed","184","to-wollishofen",8,49,TPL_184_NORTH,{ days:[3] }),
 ];
@@ -213,7 +241,7 @@ const ALL_185_SOUTH = [
   ...hm(13,[24,54]), ...hm(14,[24,54]), ...hm(15,[24,54]),
   ...hm(16,[9,24,39,54]), ...hm(17,[9,24,39,54]),
   ...hm(18,[9,24,38,54]), ...hm(19,[8,24]),
-].map(([h,m],i) => buildRoute(`185-s-${i}`,"185","to-adliswil",h,m,TPL_185_SOUTH));
+].map(([h,m],i) => buildRoute(`185-s-${i}`,"185","to-adliswil",h,m,TPL_185_SOUTH,oo(ORIGIN_185_SOUTH,h,m)));
 
 // a = Renggerstrasse → Staubstrasse; b = school days only, from Dietlimoos
 const ALL_185_NORTH = [
@@ -223,7 +251,7 @@ const ALL_185_NORTH = [
     ...hm(13,[4,34]), ...hm(14,[4,34]), ...hm(15,[4,34]),
     ...hm(16,[4,18,34,48]), ...hm(17,[4,18,34,48]),
     ...hm(18,[4,18,34,48]), ...hm(19,[4,18,34]),
-  ].map(([h,m],i) => buildRoute(`185-n-${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH)),
+  ].map(([h,m],i) => buildRoute(`185-n-${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH,oo(ORIGIN_185_NORTH,h,m))),
   ...[[10,34],[11,34]].map(([h,m],i) =>
     buildRoute(`185-n-a${i}`,"185","to-wollishofen",h,m,TPL_185_NORTH_STAUB)),
   buildRoute("185-n-1602-b","185","to-wollishofen",16,2,TPL_185_NORTH_FROM_CAMPUS,
