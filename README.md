@@ -52,8 +52,12 @@ hold Mon–Fri departure times *at Wollishoferplatz*, and each journey template
 
 - Stops from Wollishoferplatz onwards: verified from zvv.ch 2027.
 - Stops before Wollishoferplatz (Wollishofen→Butzenstrasse southbound;
-  Adliswil→Dangelstrasse northbound, incl. northbound campus times): carried over
-  from 2026, ±1 min. Live data still matches (±2 min tolerance).
+  Adliswil→Dangelstrasse northbound, incl. northbound campus times): spacing
+  carried over from 2026, ±1 min.
+- Terminal departures (Bahnhof Wollishofen, Adliswil Bahnhof): every trip matches
+  ZVV exactly. Peak-hour trips whose run time differs carry a per-trip
+  `originOffset` (the `ORIGIN_*` tables); intermediate stops are spread
+  proportionally. To re-check, call `/api/departures?at=YYYY-MM-DD HH:MM`.
 
 Arrays: `ALL_184_SOUTH`, `ALL_184_NORTH`, `ALL_185_SOUTH`, `ALL_185_NORTH`,
 `WED_EXTRA_185`. Route variants: `TPL_*_STAUB` (short runs ending at Staubstrasse),

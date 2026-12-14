@@ -16,7 +16,7 @@ import { track } from "@vercel/analytics";
  *   - Grundstrasse: 185 southbound only
  *   - Staubstrasse northbound: only on 184 "route 2" and 185 short runs
  *
- *  Special: Wed 09:03 EXTRA NON-STOP Bus 185 → Dietlimoos
+ *  Special: Wed 09:02 EXTRA Bus 185 (school term) → Dietlimoos
  * ============================================================
  */
 
