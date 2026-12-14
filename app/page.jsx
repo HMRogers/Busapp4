@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { track } from "@vercel/analytics";
 
 /*
  * ============================================================
@@ -501,6 +502,8 @@ export default function ZISBusTracker() {
 
   const handleStopSelect = (key) => {
     setUserStop(key);
+    // Anonymous count of which stops students use (custom events need Vercel Pro)
+    try { track("stop_selected", { stop: key }); } catch (e) {}
     try { window.localStorage?.setItem(STORAGE_KEY, key); } catch(e) {}
     setShowSelector(false);
   };

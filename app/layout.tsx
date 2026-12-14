@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "ZIS Bus",
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body style={{ margin: 0, background: "#070D1A", color: "#E8F0FF", minHeight: "100vh" }}>
         {children}
+        <Analytics />
       </body>
     </html>
   );
