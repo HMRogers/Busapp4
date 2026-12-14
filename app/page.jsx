@@ -60,6 +60,8 @@ const ALL_STOPS = [
 //    southbound, and Adliswil→Dangelstrasse northbound (this
 //    includes the northbound campus times at Grüt / Dietlimoos).
 //    Expected accuracy ±1 min; live data matches within ±2 min.
+//  TERMINAL departures cross-checked against the live ZVV feed on
+//  14.12.2026 (11:00–12:30): all four routes match.
 // ─────────────────────────────────────────────────────────────
 
 // Bus 184 → Adliswil
@@ -81,11 +83,13 @@ const TPL_184_SOUTH = [
 // Bus 184 → Wollishofen. Route 1 ends at Bahnhof Wollishofen and
 // does NOT serve Staubstrasse in 2027.
 const TPL_184_NORTH = [
-  { stopKey: "ADLISWIL_BHF",         offset: -7 },  // 2026
-  { stopKey: "KRONE",                offset: -6 },  // 2026
-  { stopKey: "TIEFACKER",            offset: -5 },  // 2026
-  { stopKey: "GRUT",                 offset: -4, isCampus: true },  // 2026
-  { stopKey: "SUNNAU",               offset: -2 },  // 2026
+  // Adliswil −8 VERIFIED against live ZVV feed 14.12.2026 (dep :11/:41 → Wollishoferplatz :19/:49).
+  // Stops between keep their 2026 spacing from Adliswil (Krone +1, Tiefacker +2, Grüt +3).
+  { stopKey: "ADLISWIL_BHF",         offset: -8 },
+  { stopKey: "KRONE",                offset: -7 },  // 2026 spacing
+  { stopKey: "TIEFACKER",            offset: -6 },  // 2026 spacing
+  { stopKey: "GRUT",                 offset: -5, isCampus: true },  // 2026 spacing
+  { stopKey: "SUNNAU",               offset: -3 },  // 2026 spacing
   { stopKey: "DANGELSTRASSE",        offset: -1 },  // 2026
   { stopKey: "WOLLISHOFERPLATZ",     offset: 0 },
   { stopKey: "BUTZENSTRASSE",        offset: 1 },
