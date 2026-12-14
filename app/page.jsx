@@ -258,14 +258,16 @@ const ALL_185_NORTH = [
     { notOn: SCHOOL_HOLIDAYS_2027, originTerminal: null }),
 ];
 
-// Wednesday EXTRA NON-STOP 185 — carried over; confirm it still runs in 2027
+// Wednesday EXTRA 185 to Dietlimoos — CONFIRMED in ZVV 2027 data: departs
+// Bahnhof Wollishofen 09:02 on school-term Wednesdays only (absent on
+// Tue 15.12 and on holiday Wed 23.12.2026). Arrival keeps the 9-min non-stop run.
 const WED_EXTRA_185 = {
-  id: "185-s-wed-0903-direct", line: "185", direction: "to-adliswil",
+  id: "185-s-wed-0902-direct", line: "185", direction: "to-adliswil",
   days: [3], notOn: SCHOOL_HOLIDAYS_2027, isExtra: true, isDirect: true,
   originTerminal: "Zürich, Bahnhof Wollishofen",
   stops: [
-    { stopKey: "WOLLISHOFEN_BHF", time: "09:03" },
-    { stopKey: "DIETLIMOOS", time: "09:12", isCampus: true },
+    { stopKey: "WOLLISHOFEN_BHF", time: "09:02" },
+    { stopKey: "DIETLIMOOS", time: "09:11", isCampus: true },
   ],
 };
 
