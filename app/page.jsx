@@ -554,6 +554,9 @@ export default function ZISBusTracker() {
     return SCHEDULE
       .filter(r => runsToday(r, new Date()))
       .filter(r => routePassesThrough(r, userStop))
+      // A route's last stop is disembark-only (ZVV marks it so): the bus
+      // terminates there and can't be boarded, so it isn't "reaching you".
+      .filter(r => r.stops[r.stops.length - 1].stopKey !== userStop)
       .map(r => ({ route: r, live: getLiveForRoute(r, liveDepartures) }))
       .filter(({ route, live }) => {
         const t = timeAtStop(route, userStop);

@@ -47,10 +47,11 @@ const TERMINALS = [
   },
 ];
 
-function buildUrl(candidate) {
+function buildUrl(candidate, at) {
   const url = new URL("https://transport.opendata.ch/v1/stationboard");
   url.searchParams.set(candidate.type === "id" ? "id" : "station", candidate.value);
   url.searchParams.set("limit", "40");
+  if (at) url.searchParams.set("datetime", at);
   url.searchParams.append("transportations[]", "bus");
   return url.toString();
 }
@@ -79,8 +80,8 @@ function normalise(board, label) {
     });
 }
 
-async function tryCandidate(candidate, label) {
-  const res = await fetch(buildUrl(candidate), {
+async function tryCandidate(candidate, label, at) {
+  const res = await fetch(buildUrl(candidate, at), {
     headers: { "User-Agent": "ZIS-SchoolBus/1.0", Accept: "application/json" },
     signal: AbortSignal.timeout(8_000),
   });
@@ -91,7 +92,7 @@ async function tryCandidate(candidate, label) {
   return normalise(board, label);
 }
 
-async function fetchTerminal(terminal) {
+async function fetchTerminal(terminal, at) {
   // Put the last known-good candidate first
   const known = workingCandidate.get(terminal.label);
   const ordered = known
@@ -101,7 +102,7 @@ async function fetchTerminal(terminal) {
   const attempts = [];
   for (const candidate of ordered) {
     try {
-      const departures = await tryCandidate(candidate, terminal.label);
+      const departures = await tryCandidate(candidate, terminal.label, at);
       workingCandidate.set(terminal.label, candidate);
       return {
         label: terminal.label,
@@ -120,15 +121,20 @@ async function fetchTerminal(terminal) {
 }
 
 export async function GET(request) {
-  const debug = new URL(request.url).searchParams.get("debug") === "1";
+  const params = new URL(request.url).searchParams;
+  const debug = params.get("debug") === "1";
+  // ?at=YYYY-MM-DD HH:MM — timetable lookup from a given time (for checking the
+  // stored schedule against ZVV). Uncached; never affects the live cache.
+  const atRaw = params.get("at");
+  const at = atRaw && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(atRaw) ? atRaw.replace("T", " ") : null;
   const key = "both-terminals";
 
   const cached = cache.get(key);
-  if (cached && cached.expiresAt > Date.now() && !debug) {
+  if (cached && cached.expiresAt > Date.now() && !debug && !at) {
     return NextResponse.json({ ...cached.data, source: "cached" });
   }
 
-  const results = await Promise.allSettled(TERMINALS.map(fetchTerminal));
+  const results = await Promise.allSettled(TERMINALS.map((t) => fetchTerminal(t, at)));
 
   const departures = [];
   const resolvedBy = {};
@@ -162,6 +168,7 @@ export async function GET(request) {
     ...(errors.length ? { partial: true, errors } : {}),
   };
 
+  if (at) return NextResponse.json({ ...payload, source: "timetable", at });
   cache.set(key, { data: payload, expiresAt: Date.now() + CACHE_TTL_MS });
   return NextResponse.json(payload);
 }
